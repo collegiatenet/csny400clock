@@ -195,6 +195,7 @@
    &theme=light                         (white background, brand text)
    &bg=transparent                      (inherit host page background)
    &seconds=0                           (hide the seconds column)
+   &extras=1 | 0                        (preview with/without the extra text)
    ============================================================ */
 const CONFIG = {
   target:   "2027-09-25T00:00:00-04:00", // midnight EDT; set the party start time here if you want, e.g. T18:00:00-04:00
@@ -205,7 +206,19 @@ const CONFIG = {
   timeZone: "America/New_York",          // used only to display the target date
   showTime: false,                       // true once you set a specific start time
   showSeconds: true,
-  kioskReloadHour: 3                     // lobby screen reloads daily at 3am to pick up edits
+  kioskReloadHour: 3,                    // lobby screen reloads daily at 3am to pick up edits
+
+  /* ---- EXTRA TEXT SWITCH -------------------------------------
+     "Extra text" = title, subtitle, "Festivities Begin In:" and the date line.
+     While off, the screen shows only the seal and the countdown.
+     Two ways to turn it back on (use either one):
+       1. Flip showExtraText to true, or
+       2. Put the go-live date in showExtraTextFrom and it turns on by
+          itself at that moment (screens already open switch over within
+          a second; no reload needed). Leave it "" to rely on #1 only.
+     -------------------------------------------------------------- */
+  showExtraText: false,
+  showExtraTextFrom: ""                  // e.g. "2027-01-15T00:00:00-05:00" (January is EST: -05:00)
 };
 
 (function () {
@@ -217,6 +230,7 @@ const CONFIG = {
     leadIn:   p.get("leadin")   ?? CONFIG.leadIn,
     doneText: p.get("done")     || CONFIG.doneText,
     showSeconds: p.has("seconds") ? p.get("seconds") !== "0" : CONFIG.showSeconds,
+    extras: p.has("extras") ? p.get("extras") !== "0" : null,
     mode:  p.get("mode")  || "",
     theme: p.get("theme") || "",
     bg:    p.get("bg")    || ""
@@ -231,9 +245,22 @@ const CONFIG = {
 
   $("title").textContent = cfg.title;
   $("subtitle").textContent = cfg.subtitle;
-  $("subtitle").hidden = !cfg.subtitle;
   $("lead-in").textContent = cfg.leadIn;
-  $("lead-in").hidden = !cfg.leadIn;
+  // Extra text switch (see CONFIG). A ?extras= URL parameter wins, for previewing.
+  const extrasFromMs = CONFIG.showExtraTextFrom ? Date.parse(CONFIG.showExtraTextFrom) : NaN;
+  let extrasOn = null;
+  function applyExtras() {
+    const on = cfg.extras ?? (CONFIG.showExtraText ||
+      (!Number.isNaN(extrasFromMs) && Date.now() >= extrasFromMs));
+    if (on === extrasOn) return;
+    extrasOn = on;
+    $("title").hidden = !on;
+    $("subtitle").hidden = !on || !cfg.subtitle;
+    $("lead-in").hidden = !on || !cfg.leadIn;
+    $("when").hidden = !on;
+  }
+  applyExtras();
+
   if (!cfg.showSeconds) {
     $("s-wrap").hidden = true;
     $("units").style.setProperty("--cols", 3);
@@ -261,6 +288,7 @@ const CONFIG = {
     // Always compute from the wall clock, so the display never drifts
     // even if the tab is throttled, the screen sleeps, or the clock syncs.
     const diff = targetMs - Date.now();
+    applyExtras();
 
     if (diff <= 0) {
       $("units").hidden = true;
